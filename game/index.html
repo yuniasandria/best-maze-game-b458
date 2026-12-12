@@ -1,0 +1,872 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Emberdeep — Lantern Maze</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: radial-gradient(1200px 700px at 50% 18%, #2a1c3f 0%, #150e24 55%, #0a0616 100%);
+    color: #f3e9d2; font-family: Georgia, 'Times New Roman', serif;
+    display: flex; flex-direction: column; align-items: center; min-height: 100%;
+    user-select: none; overflow-x: hidden;
+  }
+  header { text-align: center; padding: 14px 10px 4px; }
+  h1 {
+    font-size: 40px; letter-spacing: 6px; font-weight: 700; color: #ffd98a;
+    text-shadow: 0 0 18px rgba(255,166,60,.55), 0 2px 0 #6b3d12;
+  }
+  h1 .flame { color: #ff9a3c; }
+  .tagline { font-style: italic; color: #c9b48a; font-size: 15px; margin-top: 2px; }
+  #wrap { display: flex; gap: 16px; align-items: flex-start; padding: 12px; flex-wrap: wrap; justify-content: center; }
+  #stage { position: relative; border-radius: 14px; box-shadow: 0 18px 50px rgba(0,0,0,.65), 0 0 0 3px #4a2f5e, 0 0 42px rgba(255,150,50,.12); }
+  canvas#game { display: block; border-radius: 14px; background: #17102a; cursor: crosshair; }
+  #panel {
+    width: 252px; background: linear-gradient(180deg, rgba(46,30,74,.92), rgba(26,17,46,.95));
+    border: 2px solid #4a2f5e; border-radius: 14px; padding: 14px 16px;
+    box-shadow: 0 14px 36px rgba(0,0,0,.55);
+  }
+  #panel h2 { font-size: 15px; letter-spacing: 3px; color: #ffd98a; text-align: center; margin-bottom: 8px; }
+  .stat { display: flex; justify-content: space-between; font-size: 17px; padding: 3px 0; border-bottom: 1px dotted rgba(255,217,138,.25); }
+  .stat b { color: #ffe9b8; font-variant-numeric: tabular-nums; }
+  .stat .lbl { color: #c9b48a; }
+  #oilbar { height: 14px; border: 2px solid #6b4a8a; border-radius: 8px; overflow: hidden; margin: 6px 0 2px; background: #120a20; }
+  #oilfill { height: 100%; width: 100%; background: linear-gradient(90deg, #ff7a2a, #ffb84d, #ffe08a); transition: width .2s linear; }
+  #mapbox { margin-top: 10px; text-align: center; }
+  canvas#minimap { background: #0d0820; border: 2px solid #4a2f5e; border-radius: 10px; }
+  #mapnote { font-size: 12.5px; font-style: italic; color: #a98fc4; margin-top: 4px; }
+  .btnrow { display: flex; gap: 8px; margin-top: 12px; }
+  button {
+    flex: 1; font-family: inherit; font-size: 15px; letter-spacing: 1px; cursor: pointer;
+    color: #2a1608; background: linear-gradient(180deg, #ffd98a, #f0a94e);
+    border: 2px solid #8a5a1e; border-radius: 10px; padding: 8px 4px; font-weight: 700;
+  }
+  button:hover { filter: brightness(1.08); }
+  button:active { transform: translateY(1px); }
+  #help { font-size: 13.5px; line-height: 1.55; color: #d8c49c; margin-top: 12px; }
+  #help b { color: #ffd98a; }
+  #overlay {
+    position: absolute; inset: 0; border-radius: 14px; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center; padding: 30px;
+    background: rgba(10,6,22,.78); backdrop-filter: blur(2px);
+  }
+  #overlay.hidden { display: none; }
+  #overlay h2 { font-size: 38px; letter-spacing: 4px; color: #ffd98a; text-shadow: 0 0 22px rgba(255,166,60,.6); margin-bottom: 10px; }
+  #overlay p { font-size: 17px; line-height: 1.6; color: #ecdcba; max-width: 560px; }
+  #overlay .big { font-size: 21px; color: #ffe9b8; margin: 12px 0; line-height: 1.7; }
+  #overlay button { flex: none; padding: 12px 34px; font-size: 19px; margin-top: 16px; }
+  footer { color: #8d76ad; font-size: 13px; font-style: italic; padding: 2px 0 16px; text-align: center; }
+</style>
+</head>
+<body>
+<header>
+  <h1>EMBER<span class="flame">DEEP</span></h1>
+  <div class="tagline">Carry the lantern down three depths. Gather the ember keys. Find the way out before the oil dies.</div>
+</header>
+
+<div id="wrap">
+  <div id="stage">
+    <canvas id="game" width="864" height="648"></canvas>
+    <div id="overlay"></div>
+  </div>
+  <aside id="panel">
+    <h2>LANTERN LEDGER</h2>
+    <div class="stat"><span class="lbl">Depth</span><b id="st-depth">1 of 3</b></div>
+    <div class="stat"><span class="lbl">Time</span><b id="st-time">0:00.0</b></div>
+    <div class="stat"><span class="lbl">Moves</span><b id="st-moves">0</b></div>
+    <div class="stat"><span class="lbl">Ember keys</span><b id="st-keys">0 / 2</b></div>
+    <div class="stat"><span class="lbl">Star shards</span><b id="st-stars">0</b></div>
+    <div class="stat"><span class="lbl">Score</span><b id="st-score">0</b></div>
+    <div class="stat"><span class="lbl">Best escape</span><b id="st-best">—</b></div>
+    <div style="margin-top:8px"><span class="lbl" style="color:#c9b48a">Lantern oil</span>
+      <div id="oilbar"><div id="oilfill"></div></div>
+    </div>
+    <div id="mapbox">
+      <canvas id="minimap" width="216" height="168"></canvas>
+      <div id="mapnote">The map fills in as your lantern explores.</div>
+    </div>
+    <div class="btnrow">
+      <button id="btn-pause" type="button">Pause</button>
+      <button id="btn-restart" type="button">Restart</button>
+      <button id="btn-sound" type="button">Sound on</button>
+    </div>
+    <div id="help">
+      <b>Move</b> with arrow keys or WASD — or <b>click</b> a corridor and walk there.<br>
+      The <b>gate</b> opens only with every ember key. Sentries steal oil and send you back to the last shrine. Oil flasks refill the lantern.<br>
+      <b>P</b> pause · <b>R</b> restart depth · <b>M</b> mute
+    </div>
+  </aside>
+</div>
+<footer>Emberdeep — an original lantern maze. No network, no assets: every stone and note is drawn and sung by this page.</footer>
+
+<script>
+'use strict';
+/* ================= Emberdeep — Lantern Maze =================
+   A seeded perfect-maze descent in three depths. The lantern reveals
+   corridors around you and paints the explored map; ember keys open
+   the glowing gate; sentries patrol the dark; oil is always burning. */
+
+// ---------- seeded randomness (mulberry32) ----------
+function makeRng(seed) {
+  let a = seed >>> 0;
+  return function next() {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// ---------- maze generation: recursive backtracker + braiding ----------
+const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+function generateMaze(cols, rows, rng, braidChance) {
+  // grid[y][x]: 1 = wall, 0 = floor. cols/rows are odd; cells live on odd coords.
+  const grid = [];
+  for (let y = 0; y < rows; y++) grid.push(new Array(cols).fill(1));
+  const stack = [[1, 1]];
+  grid[1][1] = 0;
+  while (stack.length) {
+    const [cx, cy] = stack[stack.length - 1];
+    const options = [];
+    for (const [dx, dy] of DIRS) {
+      const nx = cx + dx * 2, ny = cy + dy * 2;
+      if (nx > 0 && ny > 0 && nx < cols - 1 && ny < rows - 1 && grid[ny][nx] === 1) options.push([nx, ny, dx, dy]);
+    }
+    if (!options.length) { stack.pop(); continue; }
+    const [nx, ny, dx, dy] = options[Math.floor(rng() * options.length)];
+    grid[cy + dy][cx + dx] = 0;
+    grid[ny][nx] = 0;
+    stack.push([nx, ny]);
+  }
+  // braid: knock out some dead-end walls so loops reward bold routes
+  for (let y = 1; y < rows - 1; y++) {
+    for (let x = 1; x < cols - 1; x++) {
+      if (grid[y][x] !== 0) continue;
+      let walls = 0;
+      for (const [dx, dy] of DIRS) if (grid[y + dy][x + dx] === 1) walls++;
+      if (walls === 3 && rng() < braidChance) {
+        const cands = DIRS.filter(([dx, dy]) =>
+          grid[y + dy][x + dx] === 1 && x + dx * 2 > 0 && y + dy * 2 > 0 &&
+          x + dx * 2 < cols - 1 && y + dy * 2 < rows - 1 && grid[y + dy * 2][x + dx * 2] === 0);
+        if (cands.length) {
+          const [dx, dy] = cands[Math.floor(rng() * cands.length)];
+          grid[y + dy][x + dx] = 0;
+        }
+      }
+    }
+  }
+  return grid;
+}
+
+// ---------- breadth-first distances / paths over floor tiles ----------
+function bfsDistances(grid, sx, sy) {
+  const rows = grid.length, cols = grid[0].length;
+  const dist = Array.from({ length: rows }, () => new Array(cols).fill(-1));
+  const queue = [[sx, sy]];
+  dist[sy][sx] = 0;
+  for (let head = 0; head < queue.length; head++) {
+    const [x, y] = queue[head];
+    for (const [dx, dy] of DIRS) {
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
+      if (grid[ny][nx] === 1 || dist[ny][nx] !== -1) continue;
+      dist[ny][nx] = dist[y][x] + 1;
+      queue.push([nx, ny]);
+    }
+  }
+  return dist;
+}
+
+function bfsPath(grid, sx, sy, tx, ty) {
+  const rows = grid.length, cols = grid[0].length;
+  const prev = new Map();
+  const seen = new Set([sy * cols + sx]);
+  const queue = [[sx, sy]];
+  for (let head = 0; head < queue.length; head++) {
+    const [x, y] = queue[head];
+    if (x === tx && y === ty) break;
+    for (const [dx, dy] of DIRS) {
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
+      if (grid[ny][nx] === 1 || seen.has(ny * cols + nx)) continue;
+      seen.add(ny * cols + nx);
+      prev.set(ny * cols + nx, y * cols + x);
+      queue.push([nx, ny]);
+    }
+  }
+  if (!seen.has(ty * cols + tx)) return null;
+  const path = [];
+  let cur = ty * cols + tx;
+  while (cur !== sy * cols + sx) {
+    path.push([cur % cols, Math.floor(cur / cols)]);
+    cur = prev.get(cur);
+  }
+  path.reverse();
+  return path;
+}
+
+// ---------- level definitions ----------
+const LEVELS = [
+  { name: 'Depth I — The Sunken Steps', cols: 25, rows: 19, keys: 2, stars: 6, sentries: 1, oil: 150, seed: 12071 },
+  { name: 'Depth II — The Drowned Vaults', cols: 31, rows: 23, keys: 3, stars: 9, sentries: 2, oil: 190, seed: 40713 },
+  { name: 'Depth III — The Ember Heart', cols: 37, rows: 27, keys: 3, stars: 12, sentries: 3, oil: 230, seed: 90210 },
+];
+
+function farFloorTiles(grid, dist, count, rng, minGap) {
+  const tiles = [];
+  for (let y = 1; y < grid.length - 1; y++)
+    for (let x = 1; x < grid[0].length - 1; x++)
+      if (grid[y][x] === 0 && dist[y][x] > 6) tiles.push([x, y, dist[y][x]]);
+  tiles.sort((a, b) => b[2] - a[2]);
+  const picked = [];
+  for (const t of tiles) {
+    if (picked.length >= count) break;
+    if (picked.every(p => Math.abs(p[0] - t[0]) + Math.abs(p[1] - t[1]) >= minGap)) picked.push(t);
+  }
+  while (picked.length < count && tiles.length) picked.push(tiles[Math.floor(rng() * tiles.length)]);
+  return picked.map(t => [t[0], t[1]]);
+}
+
+function buildLevel(index, runSeed) {
+  const spec = LEVELS[index];
+  const rng = makeRng(spec.seed + runSeed * 7919);
+  const grid = generateMaze(spec.cols, spec.rows, rng, 0.32);
+  const start = [1, 1];
+  const dist = bfsDistances(grid, start[0], start[1]);
+  // the gate stands on the farthest reachable floor tile
+  let gate = [spec.cols - 2, spec.rows - 2], best = -1;
+  for (let y = 1; y < spec.rows - 1; y++)
+    for (let x = 1; x < spec.cols - 1; x++)
+      if (grid[y][x] === 0 && dist[y][x] > best) { best = dist[y][x]; gate = [x, y]; }
+  const keyTiles = farFloorTiles(grid, dist, spec.keys, rng, 7)
+    .filter(t => !(t[0] === gate[0] && t[1] === gate[1]));
+  const starTiles = farFloorTiles(grid, dist, spec.stars + 4, rng, 4)
+    .filter(t => !(t[0] === gate[0] && t[1] === gate[1]))
+    .slice(0, spec.stars);
+  const flaskTiles = farFloorTiles(grid, dist, 3, rng, 9);
+  const sentrySpawns = farFloorTiles(grid, dist, spec.sentries + 2, rng, 10).slice(0, spec.sentries);
+  return {
+    spec, grid, start, gate,
+    keys: keyTiles.map(([x, y]) => ({ x, y, taken: false })),
+    stars: starTiles.map(([x, y]) => ({ x, y, taken: false })),
+    flasks: flaskTiles.map(([x, y]) => ({ x, y, taken: false })),
+    sentries: sentrySpawns.map(([x, y], i) => ({
+      x, y, px: x, py: y, tx: x, ty: y, t: 0, speed: 1.55 + index * 0.35 + i * 0.12,
+      rng: makeRng(spec.seed * 31 + i * 104729 + runSeed),
+    })),
+    explored: Array.from({ length: spec.rows }, () => new Array(spec.cols).fill(false)),
+    shrine: { x: start[0], y: start[1] },
+  };
+}
+
+// ---------- sound: tiny WebAudio synth, no assets ----------
+const Sound = {
+  ctx: null, muted: false,
+  ensure() {
+    if (!this.ctx) { try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { /* silent */ } }
+    if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+  },
+  tone(freq, dur, type, gain, slideTo) {
+    if (this.muted || !this.ctx) return;
+    const t0 = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator(), g = this.ctx.createGain();
+    osc.type = type || 'sine'; osc.frequency.setValueAtTime(freq, t0);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+    g.gain.setValueAtTime(gain || 0.08, t0);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    osc.connect(g).connect(this.ctx.destination);
+    osc.start(t0); osc.stop(t0 + dur + 0.02);
+  },
+  step() { this.tone(180 + Math.random() * 40, 0.05, 'triangle', 0.015); },
+  key() { this.tone(880, 0.16, 'sine', 0.09); setTimeout(() => this.tone(1318, 0.22, 'sine', 0.09), 90); },
+  star() { this.tone(1568, 0.14, 'sine', 0.07, 2093); },
+  flask() { this.tone(523, 0.2, 'sine', 0.08, 784); },
+  caught() { this.tone(220, 0.4, 'sawtooth', 0.07, 82); },
+  gate() { [392, 523, 659, 784].forEach((f, i) => setTimeout(() => this.tone(f, 0.35, 'triangle', 0.09), i * 130)); },
+  win() { [523, 659, 784, 1046, 1318].forEach((f, i) => setTimeout(() => this.tone(f, 0.45, 'triangle', 0.1), i * 150)); },
+};
+
+// ---------- game state ----------
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const mapCanvas = document.getElementById('minimap');
+const mapCtx = mapCanvas.getContext('2d');
+const overlay = document.getElementById('overlay');
+
+const Game = {
+  mode: 'menu',           // menu | playing | paused | depthclear | victory | dark
+  levelIndex: 0,
+  level: null,
+  runSeed: 1,
+  player: { x: 1, y: 1, px: 1, py: 1, tx: 1, ty: 1, t: 1, facing: 1 },
+  path: [],
+  held: new Set(),
+  timeMs: 0, depthMs: 0, moves: 0, score: 0, starsTotal: 0,
+  oil: 100, oilMax: 100,
+  particles: [],
+  banner: '', bannerUntil: 0,
+  lastFrame: 0,
+  bestMs: Number(localStorage.getItem('emberdeep-best') || 0),
+};
+
+function fmtTime(ms) {
+  const s = Math.floor(ms / 1000);
+  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + '.' + Math.floor((ms % 1000) / 100);
+}
+
+function startRun() {
+  Game.runSeed = (Game.runSeed % 997) + 1;
+  Game.levelIndex = 0;
+  Game.timeMs = 0; Game.moves = 0; Game.score = 0; Game.starsTotal = 0;
+  startDepth(0);
+}
+
+function startDepth(index) {
+  Game.levelIndex = index;
+  Game.level = buildLevel(index, Game.runSeed);
+  const L = Game.level;
+  Game.player = { x: L.start[0], y: L.start[1], px: L.start[0], py: L.start[1], tx: L.start[0], ty: L.start[1], t: 1, facing: 1 };
+  Game.path = [];
+  Game.depthMs = 0;
+  Game.oilMax = L.spec.oil; Game.oil = L.spec.oil;
+  Game.mode = 'playing';
+  revealAround(L.start[0], L.start[1]);
+  showBanner(L.spec.name);
+  hideOverlay();
+  updatePanel();
+}
+
+function revealAround(cx, cy) {
+  const L = Game.level, R = 4;
+  for (let y = Math.max(0, cy - R); y <= Math.min(L.spec.rows - 1, cy + R); y++)
+    for (let x = Math.max(0, cx - R); x <= Math.min(L.spec.cols - 1, cx + R); x++)
+      if ((x - cx) * (x - cx) + (y - cy) * (y - cy) <= R * R + 2) L.explored[y][x] = true;
+}
+
+function showBanner(text) { Game.banner = text; Game.bannerUntil = performance.now() + 2600; }
+
+// ---------- movement ----------
+function tryStep(dx, dy) {
+  const p = Game.player, L = Game.level;
+  if (p.t < 1) return false;
+  const nx = p.x + dx, ny = p.y + dy;
+  if (L.grid[ny][nx] === 1) return false;
+  p.px = p.x; p.py = p.y; p.tx = nx; p.ty = ny; p.t = 0;
+  if (dx !== 0) p.facing = dx;
+  Game.moves++;
+  Sound.step();
+  return true;
+}
+
+function onArriveTile(x, y) {
+  const L = Game.level;
+  revealAround(x, y);
+  for (const k of L.keys) if (!k.taken && k.x === x && k.y === y) {
+    k.taken = true; Game.score += 250; Sound.key();
+    burst(x, y, '#ffb84d', 18);
+    const left = L.keys.filter(kk => !kk.taken).length;
+    showBanner(left === 0 ? 'The gate is open — find the way out!' : 'Ember key taken — ' + left + ' to go');
+  }
+  for (const s of L.stars) if (!s.taken && s.x === x && s.y === y) {
+    s.taken = true; Game.starsTotal++; Game.score += 100; Sound.star(); burst(x, y, '#ffe98a', 10);
+  }
+  for (const f of L.flasks) if (!f.taken && f.x === x && f.y === y) {
+    f.taken = true; Game.oil = Math.min(Game.oilMax, Game.oil + 45); Sound.flask();
+    burst(x, y, '#ff9a3c', 12); showBanner('Oil flask — the lantern flares brighter');
+  }
+  if (x === L.gate[0] && y === L.gate[1]) {
+    if (L.keys.every(k => k.taken)) depthCleared();
+    else showBanner('The gate is sealed — ember keys first (' + L.keys.filter(k => k.taken).length + '/' + L.keys.length + ')');
+  }
+  updatePanel();
+}
+
+function depthCleared() {
+  const bonus = Math.max(0, 900 - Math.floor(Game.depthMs / 1000) * 4) + Math.floor(Game.oil) * 3;
+  Game.score += 500 + bonus;
+  Sound.gate();
+  if (Game.levelIndex >= LEVELS.length - 1) {
+    Game.mode = 'victory';
+    Sound.win();
+    if (!Game.bestMs || Game.timeMs < Game.bestMs) {
+      Game.bestMs = Game.timeMs;
+      localStorage.setItem('emberdeep-best', String(Game.bestMs));
+    }
+    const stars = Game.starsTotal, rating = Game.timeMs < 360000 ? '★★★ Lantern Saint' : Game.timeMs < 600000 ? '★★ Deep Runner' : '★ Ember Keeper';
+    showOverlay(
+      '<h2>YOU FOUND THE WAY OUT</h2>' +
+      '<p>The last gate sighs open and dawn pours down the steps. The Emberdeep keeps its dark — but not you.</p>' +
+      '<div class="big">Total time <b>' + fmtTime(Game.timeMs) + '</b> · Moves <b>' + Game.moves + '</b><br>' +
+      'Star shards <b>' + stars + '</b> · Final score <b>' + Game.score + '</b><br>' + rating + '</div>' +
+      '<button id="ov-again" type="button">Descend again</button>');
+    document.getElementById('ov-again').onclick = () => { Sound.ensure(); startRun(); };
+  } else {
+    Game.mode = 'depthclear';
+    showOverlay(
+      '<h2>' + Game.level.spec.name.split('—')[0].trim().toUpperCase() + ' CLEARED</h2>' +
+      '<p>The gate grinds open on a stair that only goes down. Your lantern is refilled; the dark below is larger.</p>' +
+      '<div class="big">Depth time <b>' + fmtTime(Game.depthMs) + '</b> · Moves so far <b>' + Game.moves + '</b><br>' +
+      'Score <b>' + Game.score + '</b></div>' +
+      '<button id="ov-next" type="button">Descend to ' + LEVELS[Game.levelIndex + 1].name.split('—')[0].trim() + '</button>');
+    document.getElementById('ov-next').onclick = () => { Sound.ensure(); startDepth(Game.levelIndex + 1); };
+  }
+  updatePanel();
+}
+
+function caughtBySentry() {
+  const L = Game.level;
+  Sound.caught();
+  Game.oil = Math.max(8, Game.oil - 22);
+  Game.score = Math.max(0, Game.score - 150);
+  burst(Game.player.x, Game.player.y, '#b48ce8', 22);
+  Game.player.x = L.shrine.x; Game.player.y = L.shrine.y;
+  Game.player.px = Game.player.tx = L.shrine.x;
+  Game.player.py = Game.player.ty = L.shrine.y;
+  Game.player.t = 1;
+  Game.path = [];
+  showBanner('A sentry drags you back to the shrine — oil spilled!');
+  updatePanel();
+}
+
+// ---------- sentries: wander, then hunt when close ----------
+function updateSentry(s, dt) {
+  const L = Game.level;
+  s.t += dt * s.speed;
+  if (s.t >= 1) {
+    s.x = s.tx; s.y = s.ty; s.px = s.x; s.py = s.y; s.t = 0;
+    const distP = bfsDistances(L.grid, Game.player.x, Game.player.y);
+    let next = null;
+    if (distP[s.y][s.x] !== -1 && distP[s.y][s.x] <= 7) {
+      let bestD = distP[s.y][s.x];
+      for (const [dx, dy] of DIRS) {
+        const nx = s.x + dx, ny = s.y + dy;
+        if (L.grid[ny][nx] === 0 && distP[ny][nx] !== -1 && distP[ny][nx] < bestD) { bestD = distP[ny][nx]; next = [nx, ny]; }
+      }
+    }
+    if (!next) {
+      const opts = DIRS.map(([dx, dy]) => [s.x + dx, s.y + dy]).filter(([nx, ny]) => L.grid[ny][nx] === 0);
+      if (opts.length) next = opts[Math.floor(s.rng() * opts.length)];
+    }
+    if (next) { s.tx = next[0]; s.ty = next[1]; } else { s.t = 1; }
+  }
+  const rx = s.px + (s.tx - s.px) * Math.min(1, s.t);
+  const ry = s.py + (s.ty - s.py) * Math.min(1, s.t);
+  const p = Game.player;
+  const prx = p.px + (p.tx - p.px) * Math.min(1, p.t);
+  const pry = p.py + (p.ty - p.py) * Math.min(1, p.t);
+  if (Math.abs(rx - prx) < 0.45 && Math.abs(ry - pry) < 0.45) caughtBySentry();
+}
+
+// ---------- particles ----------
+function burst(tx, ty, color, n) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, v = 0.6 + Math.random() * 2.2;
+    Game.particles.push({ x: tx + 0.5, y: ty + 0.5, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 0.8, life: 0.7 + Math.random() * 0.5, color });
+  }
+}
+
+// ---------- rendering ----------
+function tileSize() {
+  const L = Game.level;
+  return Math.min(canvas.width / L.spec.cols, canvas.height / L.spec.rows);
+}
+
+function drawMaze(now) {
+  const L = Game.level, ts = tileSize();
+  const ox = (canvas.width - ts * L.spec.cols) / 2, oy = (canvas.height - ts * L.spec.rows) / 2;
+  const p = Game.player;
+  const prx = p.px + (p.tx - p.px) * Math.min(1, p.t);
+  const pry = p.py + (p.ty - p.py) * Math.min(1, p.t);
+  const flicker = 0.92 + Math.sin(now / 90) * 0.04 + Math.sin(now / 37) * 0.03;
+  const oilFrac = Game.oil / Game.oilMax;
+  const lanternR = ts * (3.1 + 3.4 * oilFrac) * flicker;
+
+  ctx.fillStyle = '#120b24';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  for (let y = 0; y < L.spec.rows; y++) {
+    for (let x = 0; x < L.spec.cols; x++) {
+      if (!L.explored[y][x]) continue;
+      const px = ox + x * ts, py = oy + y * ts;
+      const d = Math.hypot(x - prx, y - pry);
+      const lit = Math.max(0.34, 1 - d / (lanternR / ts + 1.6));
+      if (L.grid[y][x] === 1) {
+        // stone wall with a lit top edge
+        const base = 44 + ((x * 7 + y * 13) % 5) * 5;
+        ctx.fillStyle = 'rgb(' + Math.round(base * lit + 18) + ',' + Math.round(base * 0.78 * lit + 10) + ',' + Math.round(base * 1.35 * lit + 30) + ')';
+        ctx.fillRect(px, py, ts + 0.5, ts + 0.5);
+        ctx.fillStyle = 'rgba(255,205,140,' + (0.28 * lit).toFixed(3) + ')';
+        ctx.fillRect(px, py, ts, Math.max(1.5, ts * 0.14));
+        ctx.fillStyle = 'rgba(0,0,0,' + (0.35 * lit).toFixed(3) + ')';
+        ctx.fillRect(px, py + ts - Math.max(1.5, ts * 0.16), ts, Math.max(1.5, ts * 0.16));
+      } else {
+        const warm = 26 + ((x + y) % 2) * 7;
+        ctx.fillStyle = 'rgb(' + Math.round((warm + 38) * lit + 10) + ',' + Math.round((warm + 16) * lit + 7) + ',' + Math.round((warm + 34) * lit + 16) + ')';
+        ctx.fillRect(px, py, ts + 0.5, ts + 0.5);
+      }
+    }
+  }
+
+  const cx = ox + (prx + 0.5) * ts, cy = oy + (pry + 0.5) * ts;
+  // click-path preview dots
+  ctx.fillStyle = 'rgba(255,217,138,0.5)';
+  for (const [x, y] of Game.path) {
+    ctx.beginPath(); ctx.arc(ox + (x + 0.5) * ts, oy + (y + 0.5) * ts, ts * 0.09, 0, Math.PI * 2); ctx.fill();
+  }
+
+  drawGate(ox, oy, ts, now);
+  for (const k of L.keys) if (!k.taken && L.explored[k.y][k.x]) drawKey(ox + (k.x + 0.5) * ts, oy + (k.y + 0.5) * ts, ts, now);
+  for (const s of L.stars) if (!s.taken && L.explored[s.y][s.x]) drawStar(ox + (s.x + 0.5) * ts, oy + (s.y + 0.5) * ts, ts * 0.34, now);
+  for (const f of L.flasks) if (!f.taken && L.explored[f.y][f.x]) drawFlask(ox + (f.x + 0.5) * ts, oy + (f.y + 0.5) * ts, ts, now);
+  // shrine
+  if (L.explored[L.shrine.y][L.shrine.x]) {
+    ctx.fillStyle = 'rgba(140,220,255,0.85)';
+    ctx.beginPath(); ctx.arc(ox + (L.shrine.x + 0.5) * ts, oy + (L.shrine.y + 0.5) * ts, ts * 0.16, 0, Math.PI * 2); ctx.fill();
+  }
+  for (const s of L.sentries) {
+    const sx = s.px + (s.tx - s.px) * Math.min(1, s.t), sy = s.py + (s.ty - s.py) * Math.min(1, s.t);
+    if (Math.hypot(sx - prx, sy - pry) < lanternR / ts + 1) drawSentry(ox + (sx + 0.5) * ts, oy + (sy + 0.5) * ts, ts, now);
+  }
+
+  drawKeeper(cx, cy, ts, now, p.facing);
+
+  // particles
+  for (const pt of Game.particles) {
+    ctx.globalAlpha = Math.max(0, Math.min(1, pt.life));
+    ctx.fillStyle = pt.color;
+    ctx.beginPath(); ctx.arc(ox + pt.x * ts, oy + pt.y * ts, ts * 0.07, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // lantern darkness with a warm hole
+  const grad = ctx.createRadialGradient(cx, cy, lanternR * 0.25, cx, cy, lanternR * 1.55);
+  grad.addColorStop(0, 'rgba(255,180,90,0.10)');
+  grad.addColorStop(0.55, 'rgba(8,4,20,0.42)');
+  grad.addColorStop(1, 'rgba(4,2,12,0.94)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // HUD strip on the canvas: depth, time, moves — always readable
+  ctx.fillStyle = 'rgba(12,7,26,0.78)';
+  ctx.fillRect(0, 0, canvas.width, 34);
+  ctx.fillStyle = '#ffd98a';
+  ctx.font = 'bold 17px Georgia, serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(L.spec.name, 14, 23);
+  ctx.textAlign = 'right';
+  ctx.fillText('⏱ ' + fmtTime(Game.timeMs) + '   👣 ' + Game.moves + ' moves   🗝 ' +
+    L.keys.filter(k => k.taken).length + '/' + L.keys.length + ' keys', canvas.width - 14, 23);
+
+  if (Game.banner && now < Game.bannerUntil) {
+    ctx.font = 'italic bold 21px Georgia, serif';
+    ctx.textAlign = 'center';
+    const w = ctx.measureText(Game.banner).width + 44;
+    ctx.fillStyle = 'rgba(12,7,26,0.82)';
+    ctx.beginPath(); ctx.roundRect((canvas.width - w) / 2, canvas.height - 58, w, 40, 12); ctx.fill();
+    ctx.fillStyle = '#ffe9b8';
+    ctx.fillText(Game.banner, canvas.width / 2, canvas.height - 31);
+  }
+}
+
+function drawGate(ox, oy, ts, now) {
+  const L = Game.level, [gx, gy] = L.gate;
+  if (!L.explored[gy][gx]) return;
+  const open = L.keys.every(k => k.taken);
+  const px = ox + gx * ts, py = oy + gy * ts;
+  const pulse = 0.75 + Math.sin(now / 260) * 0.25;
+  const glow = ctx.createRadialGradient(px + ts / 2, py + ts / 2, 2, px + ts / 2, py + ts / 2, ts * 1.7);
+  glow.addColorStop(0, open ? 'rgba(140,255,190,' + (0.55 * pulse) + ')' : 'rgba(255,150,60,' + (0.4 * pulse) + ')');
+  glow.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(px - ts, py - ts, ts * 3, ts * 3);
+  ctx.fillStyle = open ? '#1d5c3a' : '#5c3a1d';
+  ctx.fillRect(px + ts * 0.12, py + ts * 0.05, ts * 0.76, ts * 0.95);
+  ctx.strokeStyle = open ? '#8cffbe' : '#ffb84d';
+  ctx.lineWidth = Math.max(2, ts * 0.09);
+  ctx.strokeRect(px + ts * 0.12, py + ts * 0.05, ts * 0.76, ts * 0.95);
+  ctx.beginPath();
+  ctx.arc(px + ts / 2, py + ts * 0.42, ts * 0.17, Math.PI, 0);
+  ctx.stroke();
+  ctx.fillStyle = open ? '#c9ffe0' : '#ffd98a';
+  ctx.font = 'bold ' + Math.round(ts * 0.62) + 'px Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(open ? '➜' : '🔒', px + ts / 2, py + ts * 0.88);
+  ctx.font = 'bold ' + Math.max(10, Math.round(ts * 0.4)) + 'px Georgia, serif';
+  ctx.fillStyle = open ? '#8cffbe' : '#ffb84d';
+  ctx.fillText('EXIT', px + ts / 2, py - ts * 0.18);
+}
+
+function drawKey(x, y, ts, now) {
+  const bob = Math.sin(now / 300 + x) * ts * 0.06;
+  ctx.save();
+  ctx.translate(x, y + bob);
+  ctx.strokeStyle = '#ffb84d'; ctx.lineWidth = Math.max(2, ts * 0.11);
+  ctx.shadowColor = 'rgba(255,170,60,0.9)'; ctx.shadowBlur = 12;
+  ctx.beginPath(); ctx.arc(-ts * 0.16, 0, ts * 0.17, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(0, 0); ctx.lineTo(ts * 0.34, 0);
+  ctx.moveTo(ts * 0.24, 0); ctx.lineTo(ts * 0.24, ts * 0.16);
+  ctx.moveTo(ts * 0.34, 0); ctx.lineTo(ts * 0.34, ts * 0.2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawStar(x, y, r, now) {
+  const rot = now / 900;
+  ctx.save();
+  ctx.translate(x, y); ctx.rotate(rot);
+  ctx.fillStyle = '#ffe98a';
+  ctx.shadowColor = 'rgba(255,230,130,0.9)'; ctx.shadowBlur = 10;
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const rad = i % 2 === 0 ? r : r * 0.45;
+    const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+    if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+    else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+  }
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+
+function drawFlask(x, y, ts, now) {
+  const bob = Math.sin(now / 340 + y) * ts * 0.05;
+  ctx.save();
+  ctx.translate(x, y + bob);
+  ctx.fillStyle = '#ff8a2a';
+  ctx.shadowColor = 'rgba(255,140,50,0.85)'; ctx.shadowBlur = 10;
+  ctx.beginPath();
+  ctx.moveTo(-ts * 0.09, -ts * 0.3); ctx.lineTo(ts * 0.09, -ts * 0.3);
+  ctx.lineTo(ts * 0.2, ts * 0.05); ctx.quadraticCurveTo(ts * 0.22, ts * 0.32, 0, ts * 0.32);
+  ctx.quadraticCurveTo(-ts * 0.22, ts * 0.32, -ts * 0.2, ts * 0.05);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#ffe08a';
+  ctx.fillRect(-ts * 0.1, -ts * 0.4, ts * 0.2, ts * 0.12);
+  ctx.restore();
+}
+
+function drawSentry(x, y, ts, now) {
+  const sway = Math.sin(now / 200 + x * 0.05) * ts * 0.05;
+  ctx.save();
+  ctx.translate(x + sway, y);
+  ctx.fillStyle = 'rgba(90,60,160,0.92)';
+  ctx.shadowColor = 'rgba(150,100,255,0.8)'; ctx.shadowBlur = 14;
+  ctx.beginPath();
+  ctx.moveTo(-ts * 0.3, ts * 0.38);
+  ctx.quadraticCurveTo(-ts * 0.34, -ts * 0.34, 0, -ts * 0.42);
+  ctx.quadraticCurveTo(ts * 0.34, -ts * 0.34, ts * 0.3, ts * 0.38);
+  ctx.lineTo(ts * 0.16, ts * 0.26); ctx.lineTo(0, ts * 0.4); ctx.lineTo(-ts * 0.16, ts * 0.26);
+  ctx.closePath(); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = '#e6d4ff';
+  ctx.beginPath(); ctx.arc(-ts * 0.12, -ts * 0.12, ts * 0.055, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(ts * 0.12, -ts * 0.12, ts * 0.055, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+function drawKeeper(x, y, ts, now, facing) {
+  const bob = Math.sin(now / 160) * ts * 0.03;
+  ctx.save();
+  ctx.translate(x, y + bob);
+  // cloak
+  ctx.fillStyle = '#b8432f';
+  ctx.beginPath();
+  ctx.moveTo(-ts * 0.3, ts * 0.42);
+  ctx.quadraticCurveTo(-ts * 0.36, -ts * 0.1, 0, -ts * 0.3);
+  ctx.quadraticCurveTo(ts * 0.36, -ts * 0.1, ts * 0.3, ts * 0.42);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#8f2f20';
+  ctx.fillRect(-ts * 0.3, ts * 0.3, ts * 0.6, ts * 0.12);
+  // hood + face
+  ctx.fillStyle = '#d95436';
+  ctx.beginPath(); ctx.arc(0, -ts * 0.3, ts * 0.24, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ffd9b0';
+  ctx.beginPath(); ctx.arc(facing * ts * 0.05, -ts * 0.27, ts * 0.15, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#3a2415';
+  ctx.beginPath(); ctx.arc(facing * ts * 0.1, -ts * 0.29, ts * 0.032, 0, Math.PI * 2); ctx.fill();
+  // lantern in hand
+  const lx = facing * ts * 0.42, ly = ts * 0.08;
+  ctx.strokeStyle = '#6b4a1e'; ctx.lineWidth = Math.max(1.5, ts * 0.05);
+  ctx.beginPath(); ctx.moveTo(facing * ts * 0.2, -ts * 0.02); ctx.lineTo(lx, ly - ts * 0.2); ctx.stroke();
+  const flame = ctx.createRadialGradient(lx, ly, 1, lx, ly, ts * 0.34);
+  flame.addColorStop(0, 'rgba(255,240,190,0.95)');
+  flame.addColorStop(0.5, 'rgba(255,170,70,0.55)');
+  flame.addColorStop(1, 'rgba(255,140,40,0)');
+  ctx.fillStyle = flame;
+  ctx.beginPath(); ctx.arc(lx, ly, ts * 0.34, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#8a5a1e'; ctx.lineWidth = Math.max(1.5, ts * 0.06);
+  ctx.strokeRect(lx - ts * 0.11, ly - ts * 0.16, ts * 0.22, ts * 0.32);
+  ctx.restore();
+}
+
+// ---------- minimap: the explored map filling in ----------
+function drawMinimap() {
+  const L = Game.level;
+  const mw = mapCanvas.width, mh = mapCanvas.height;
+  const ts = Math.min(mw / L.spec.cols, mh / L.spec.rows);
+  const ox = (mw - ts * L.spec.cols) / 2, oy = (mh - ts * L.spec.rows) / 2;
+  mapCtx.fillStyle = '#0d0820';
+  mapCtx.fillRect(0, 0, mw, mh);
+  let seen = 0, total = 0;
+  for (let y = 0; y < L.spec.rows; y++) {
+    for (let x = 0; x < L.spec.cols; x++) {
+      total++;
+      if (!L.explored[y][x]) continue;
+      seen++;
+      mapCtx.fillStyle = L.grid[y][x] === 1 ? '#4a3568' : '#c9a86a';
+      mapCtx.fillRect(ox + x * ts, oy + y * ts, ts + 0.4, ts + 0.4);
+    }
+  }
+  const dot = (x, y, color, r) => {
+    mapCtx.fillStyle = color;
+    mapCtx.beginPath(); mapCtx.arc(ox + (x + 0.5) * ts, oy + (y + 0.5) * ts, r, 0, Math.PI * 2); mapCtx.fill();
+  };
+  for (const k of L.keys) if (!k.taken && L.explored[k.y][k.x]) dot(k.x, k.y, '#ffb84d', Math.max(2.4, ts * 0.42));
+  if (L.explored[L.gate[1]][L.gate[0]]) dot(L.gate[0], L.gate[1], L.keys.every(k => k.taken) ? '#8cffbe' : '#ff7a2a', Math.max(3, ts * 0.5));
+  dot(Game.player.x, Game.player.y, '#ffffff', Math.max(2.6, ts * 0.45));
+  mapCtx.strokeStyle = '#ffd98a'; mapCtx.lineWidth = 1.4;
+  mapCtx.beginPath(); mapCtx.arc(ox + (Game.player.x + 0.5) * ts, oy + (Game.player.y + 0.5) * ts, Math.max(4, ts * 0.72), 0, Math.PI * 2); mapCtx.stroke();
+  document.getElementById('mapnote').textContent =
+    'Map explored: ' + Math.round((seen / total) * 100) + '% — it fills in as your lantern explores.';
+}
+
+// ---------- panel + overlay ----------
+function updatePanel() {
+  const L = Game.level;
+  if (!L) return;
+  document.getElementById('st-depth').textContent = (Game.levelIndex + 1) + ' of 3';
+  document.getElementById('st-time').textContent = fmtTime(Game.timeMs);
+  document.getElementById('st-moves').textContent = Game.moves;
+  document.getElementById('st-keys').textContent = L.keys.filter(k => k.taken).length + ' / ' + L.keys.length;
+  document.getElementById('st-stars').textContent = Game.starsTotal;
+  document.getElementById('st-score').textContent = Game.score;
+  document.getElementById('st-best').textContent = Game.bestMs ? fmtTime(Game.bestMs) : '—';
+  document.getElementById('oilfill').style.width = Math.max(0, (Game.oil / Game.oilMax) * 100) + '%';
+}
+
+function showOverlay(html) { overlay.innerHTML = html; overlay.classList.remove('hidden'); }
+function hideOverlay() { overlay.classList.add('hidden'); overlay.innerHTML = ''; }
+
+function showMenu() {
+  Game.mode = 'menu';
+  Game.level = buildLevel(0, 1);
+  revealAround(1, 1);
+  // pre-explore a winding ribbon so the menu backdrop shows a real maze
+  const L = Game.level;
+  const path = bfsPath(L.grid, 1, 1, L.gate[0], L.gate[1]) || [];
+  path.forEach(([x, y], i) => { if (i % 2 === 0) revealAround(x, y); });
+  Game.player = { x: 9, y: 7, px: 9, py: 7, tx: 9, ty: 7, t: 1, facing: 1 };
+  if (L.grid[7][9] === 1) { Game.player.x = Game.player.px = Game.player.tx = 1; Game.player.y = Game.player.py = Game.player.ty = 1; }
+  Game.oil = Game.oilMax = LEVELS[0].oil;
+  showOverlay(
+    '<h2>EMBERDEEP</h2>' +
+    '<p>Three depths of stone, one lantern, and a gate that only opens for ember keys. ' +
+    'Your map fills in as you explore — but the oil is always burning, and sentries patrol the dark.</p>' +
+    '<div class="big">⏱ Timed &amp; counted · 🗝 Keys open the EXIT · 🗺 Map fills as you go</div>' +
+    '<button id="ov-start" type="button">Light the lantern</button>' +
+    '<p style="margin-top:12px;font-size:14px">Arrow keys / WASD to walk · click a corridor to pathfind · P pause · R restart</p>');
+  document.getElementById('ov-start').onclick = () => { Sound.ensure(); startRun(); };
+  updatePanel();
+}
+
+// ---------- main loop ----------
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - Game.lastFrame) / 1000 || 0);
+  Game.lastFrame = now;
+  if (!Game.level) return;
+
+  if (Game.mode === 'playing') {
+    Game.timeMs += dt * 1000;
+    Game.depthMs += dt * 1000;
+    Game.oil -= dt * 1.0;
+    if (Game.oil <= 0) {
+      Game.oil = 0;
+      Game.mode = 'dark';
+      showOverlay('<h2>THE LANTERN DIES</h2><p>Darkness closes over the ' + Game.level.spec.name +
+        '. Somewhere above, another keeper strikes a match.</p>' +
+        '<div class="big">Survived <b>' + fmtTime(Game.timeMs) + '</b> · Moves <b>' + Game.moves + '</b> · Score <b>' + Game.score + '</b></div>' +
+        '<button id="ov-retry" type="button">Light it again</button>');
+      document.getElementById('ov-retry').onclick = () => { Sound.ensure(); startRun(); };
+    }
+    const p = Game.player;
+    if (p.t < 1) {
+      p.t = Math.min(1, p.t + dt * 5.2);
+      if (p.t >= 1) { p.x = p.tx; p.y = p.ty; p.px = p.x; p.py = p.y; onArriveTile(p.x, p.y); }
+    } else {
+      let stepped = false;
+      for (const key of Game.held) {
+        const d = { ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1], ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0] }[key];
+        if (d && tryStep(d[0], d[1])) { Game.path = []; stepped = true; break; }
+      }
+      if (!stepped && Game.path.length) {
+        const [nx, ny] = Game.path[0];
+        if (tryStep(nx - p.x, ny - p.y)) Game.path.shift();
+        else Game.path = [];
+      }
+    }
+    for (const s of Game.level.sentries) if (Game.mode === 'playing') updateSentry(s, dt);
+    updatePanel();
+  }
+
+  for (const pt of Game.particles) {
+    pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.vy += 2.4 * dt; pt.life -= dt;
+  }
+  Game.particles = Game.particles.filter(pt => pt.life > 0);
+
+  drawMaze(now);
+  drawMinimap();
+}
+
+// ---------- input ----------
+window.addEventListener('keydown', (e) => {
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
+  Sound.ensure();
+  if (e.code === 'KeyP') togglePause();
+  else if (e.code === 'KeyR' && Game.mode === 'playing') startDepth(Game.levelIndex);
+  else if (e.code === 'KeyM') toggleSound();
+  else Game.held.add(e.code);
+});
+window.addEventListener('keyup', (e) => Game.held.delete(e.code));
+
+canvas.addEventListener('click', (e) => {
+  Sound.ensure();
+  if (Game.mode !== 'playing') return;
+  const rect = canvas.getBoundingClientRect();
+  const ts = tileSize();
+  const ox = (canvas.width - ts * Game.level.spec.cols) / 2;
+  const oy = (canvas.height - ts * Game.level.spec.rows) / 2;
+  const tx = Math.floor(((e.clientX - rect.left) * (canvas.width / rect.width) - ox) / ts);
+  const ty = Math.floor(((e.clientY - rect.top) * (canvas.height / rect.height) - oy) / ts);
+  if (tx < 0 || ty < 0 || tx >= Game.level.spec.cols || ty >= Game.level.spec.rows) return;
+  if (Game.level.grid[ty][tx] === 1 || !Game.level.explored[ty][tx]) return;
+  const path = bfsPath(Game.level.grid, Game.player.x, Game.player.y, tx, ty);
+  if (path) Game.path = path;
+});
+
+function togglePause() {
+  if (Game.mode === 'playing') {
+    Game.mode = 'paused';
+    showOverlay('<h2>PAUSED</h2><p>The lantern holds its breath. Time ' + fmtTime(Game.timeMs) +
+      ' · Moves ' + Game.moves + '.</p><button id="ov-resume" type="button">Keep walking</button>');
+    document.getElementById('ov-resume').onclick = togglePause;
+  } else if (Game.mode === 'paused') {
+    Game.mode = 'playing';
+    hideOverlay();
+  }
+}
+function toggleSound() {
+  Sound.muted = !Sound.muted;
+  document.getElementById('btn-sound').textContent = Sound.muted ? 'Sound off' : 'Sound on';
+}
+document.getElementById('btn-pause').onclick = () => { Sound.ensure(); togglePause(); };
+document.getElementById('btn-restart').onclick = () => { Sound.ensure(); if (Game.mode !== 'menu') startDepth(Game.levelIndex); };
+document.getElementById('btn-sound').onclick = () => { Sound.ensure(); toggleSound(); };
+
+showMenu();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
